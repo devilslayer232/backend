@@ -3,6 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const sharp = require('sharp');
 const { db, ejecutarQuery } = require('../config/database');
+const { verificarToken } = require('../config/auth');
 const path = require('path');
 const fs = require('fs');
 
