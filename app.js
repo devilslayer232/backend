@@ -21,13 +21,31 @@ const app = express();
 // Configurar trust proxy para Railway/Proxy reverso
 app.set('trust proxy', 1);
 
-// Configuración CORS
-app.use(cors({
-    origin: '*',
+// El frontend usa tokens Bearer y no cookies, así que no requiere credenciales CORS.
+const origenesCorsConfigurados = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(origen => origen.trim())
+    .filter(Boolean);
+const origenesPermitidos = new Set([
+    'https://proyectodetitulo-3f8ce.web.app',
+    'https://proyectodetitulo-3f8ce.firebaseapp.com',
+    'http://localhost:5173',
+    'http://localhost:3000',
+    ...origenesCorsConfigurados
+]);
+const corsOptions = {
+    origin: (origen, callback) => {
+        if (!origen || origenesPermitidos.has(origen)) return callback(null, true);
+        return callback(new Error(`Origen CORS no permitido: ${origen}`));
+    },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization'],
-    credentials: true
-}));
+    credentials: false,
+    optionsSuccessStatus: 204
+};
+
+// Aplicarlo antes de las rutas también responde las solicitudes preflight OPTIONS.
+app.use(cors(corsOptions));
 
 // Middlewares
 app.use(cookieParser());
