@@ -1,8 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
 const cookieParser = require('cookie-parser');
+const { db, inicializarTablas } = require('./config/database');
 const clientes_router = require('./funcionamiento/clientecomponentes');
 const clientes = require('./funcionamiento/clientes');
 const registroFacialRouter = require('./funcionamiento/RegistroFacial');
@@ -65,6 +65,19 @@ app.use('/api/almacen', almacenRouter); // ✅ ALMACÉN
 app.use('/api/trazabilidad', trazabilidadRouter); // ✅ TRAZABILIDAD
 
 const PORT = process.env.PORT || 3000; //Railway usará el PORT que asigne, si no, usa 3000 (LOCAL)
+
+async function iniciarServidor() {
+    try {
+        await inicializarTablas();
         app.listen(PORT, '0.0.0.0', () => {
             console.log(`Servidor backend corriendo en el puerto ${PORT}`);
         });
+    } catch (error) {
+        console.error('Backend no iniciado porque falló la conexión o la inicialización de la base de datos.');
+        db.end(() => {
+            process.exitCode = 1;
+        });
+    }
+}
+
+iniciarServidor();

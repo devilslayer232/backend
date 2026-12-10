@@ -27,24 +27,12 @@ if (variablesDbFaltantes.length) {
 const db = mysql.createPool(dbConfig);
 const pool = db.promise();
 
-// Probar conexión inicial e inicializar tablas automáticamente
-db.getConnection((err, connection) => {
-  if (err) {
-    console.error("Error de conexión a MySQL:", err);
-  } else {
-    console.log("Conectado a MySQL mediante Pool!");
-    console.log(`Base de datos: ${dbConfig.database}`);
-    connection.release(); // Liberar la conexión de prueba al pool
-    inicializarTablas();
-  }
-});
-
 // Función para inicializar todas las tablas necesarias
 async function inicializarTablas() {
   try {
-    // Crear base de datos si no existe
-    await ejecutarQuery(`CREATE DATABASE IF NOT EXISTS ${dbConfig.database}`);
-    await ejecutarQuery(`USE ${dbConfig.database}`);
+    await ejecutarQuery('SELECT 1');
+    console.log("Conectado a MySQL mediante Pool!");
+    console.log(`Base de datos: ${dbConfig.database}`);
 
     // Tabla de usuarios
     await ejecutarQuery(`
@@ -296,6 +284,7 @@ async function inicializarTablas() {
 
   } catch (error) {
     console.error("❌ Error inicializando tablas:", error);
+    throw error;
   }
 }
 
