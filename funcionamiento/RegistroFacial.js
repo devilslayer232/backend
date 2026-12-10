@@ -169,7 +169,7 @@ router.get('/status/:clienteId', async (req, res) => {
 });
 
 // Endpoint para obtener el rostro registrado (solo para verificación)
-router.get('/face/:clienteId', async (req, res) => {
+router.get('/face/:clienteId', verificarToken, async (req, res) => {
   try {
     const { clienteId } = req.params;
 
@@ -195,7 +195,15 @@ router.get('/face/:clienteId', async (req, res) => {
 
         if (fs.existsSync(rutaFoto)) {
           const imagenBuffer = fs.readFileSync(rutaFoto);
-          const imagenBase64 = `data:image/jpeg;base64,${imagenBuffer.toString('base64')}`;
+          const base64 = imagenBuffer.toString('base64');
+          // Migrar la foto antigua al almacenamiento persistente al encontrarla.
+          await ejecutarQuery(
+            `INSERT INTO rostros_clientes (cliente_id, imagen_rostro, confianza_deteccion)
+             VALUES (?, ?, 0)
+             ON DUPLICATE KEY UPDATE imagen_rostro = VALUES(imagen_rostro), fecha_registro = NOW()`,
+            [clienteId, base64]
+          );
+          const imagenBase64 = `data:image/jpeg;base64,${base64}`;
 
           res.json({
             faceImage: imagenBase64

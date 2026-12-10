@@ -213,6 +213,12 @@ router.post('/enviar-codigo', verificarToken, async (req, res) => {
       });
     }
 
+    if (error?.code === 'EENVELOPE' || /sender|from address|not verified|rejected/i.test(error?.message || '')) {
+      return res.status(503).json({
+        error: 'Brevo rechazó el remitente. SMTP_FROM debe ser una dirección verificada en Brevo; SMTP_USER debe seguir siendo el login SMTP.'
+      });
+    }
+
     if (esErrorDeConexionSmtp(error) || error?.code === 'ENOTFOUND' || error?.code === 'ECONNRESET') {
       return res.status(503).json({
         error: 'No se pudo conectar con Brevo por SMTP. Revisa que la red permita los puertos 587, 2525 o 465.'

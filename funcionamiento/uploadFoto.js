@@ -90,10 +90,11 @@ router.post('/:clienteId', uploadMiddleware, async (req, res) => {
     }
 
     console.log('Procesando imagen con Sharp...');
-    await sharp(imageBuffer)
+    const imagenProcesada = await sharp(imageBuffer)
       .resize(800, 600, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 80 })
-      .toFile(outputPath);
+      .toBuffer();
+    fs.writeFileSync(outputPath, imagenProcesada);
 
     // Verificar que el archivo se creó correctamente
     if (!fs.existsSync(outputPath)) {
@@ -115,11 +116,24 @@ router.post('/:clienteId', uploadMiddleware, async (req, res) => {
       'UPDATE clientes SET foto_id = ? WHERE id = ?',
       [rutaRelativa, clienteId]
     );
+    // Mantener la foto de referencia en la base de datos: el disco del backend
+    // puede ser temporal en Railway y la verificación debe sobrevivir reinicios.
+    await ejecutarQuery(
+      `INSERT INTO rostros_clientes (cliente_id, imagen_rostro, confianza_deteccion)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE imagen_rostro = VALUES(imagen_rostro), confianza_deteccion = VALUES(confianza_deteccion), fecha_registro = NOW()`,
+      [
+        clienteId,
+        imagenProcesada.toString('base64'),
+        Math.max(0, Math.min(100, Number(req.body.confianzaDeteccion) || 0))
+      ]
+    );
 
     console.log('Foto subida correctamente');
     res.json({
       mensaje: 'Foto subida correctamente',
       ruta: rutaRelativa,
+      confidence: Math.max(0, Math.min(100, Number(req.body.confianzaDeteccion) || 0)),
       clienteId: parseInt(clienteId)
     });
 
@@ -155,29 +169,24 @@ router.get('/:clienteId', (req, res) => {
 });
 
 // Endpoint para eliminar foto del pedido
-router.delete('/:clienteId', (req, res) => {
+router.delete('/:clienteId', async (req, res) => {
   const { clienteId } = req.params;
+  try {
+    const results = await ejecutarQuery('SELECT foto_id FROM clientes WHERE id = ?', [clienteId]);
+    if (results.length === 0 || !results[0].foto_id) {
+      return res.status(404).json({ error: 'Foto no encontrada' });
+    }
 
-  ejecutarQuery('SELECT foto_id FROM clientes WHERE id = ?', [clienteId])
-    .then(results => {
-      if (results.length === 0 || !results[0].foto_id) {
-        return res.status(404).json({ error: 'Foto no encontrada' });
-      }
+    const rutaFoto = path.join(__dirname, '..', results[0].foto_id);
+    if (fs.existsSync(rutaFoto)) fs.unlinkSync(rutaFoto);
 
-      const rutaFoto = path.join(__dirname, '..', results[0].foto_id);
-      if (fs.existsSync(rutaFoto)) {
-        fs.unlinkSync(rutaFoto);
-      }
-
-      return ejecutarQuery('UPDATE clientes SET foto_id = NULL WHERE id = ?', [clienteId]);
-    })
-    .then(() => {
-      res.json({ mensaje: 'Foto eliminada correctamente' });
-    })
-    .catch(error => {
-      console.error('Error eliminando foto:', error);
-      res.status(500).json({ error: 'Error interno del servidor' });
-    });
+    await ejecutarQuery('UPDATE clientes SET foto_id = NULL WHERE id = ?', [clienteId]);
+    await ejecutarQuery('DELETE FROM rostros_clientes WHERE cliente_id = ?', [clienteId]);
+    return res.json({ mensaje: 'Foto eliminada correctamente' });
+  } catch (error) {
+    console.error('Error eliminando foto:', error);
+    return res.status(500).json({ error: 'Error interno del servidor' });
+  }
 });
 
 module.exports = router;
