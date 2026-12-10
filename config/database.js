@@ -3,10 +3,10 @@ const bcrypt = require('bcryptjs');
 require('dotenv').config();
 
 const dbConfig = {
-  host: process.env.DB_HOST || "localhost",
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "leica666",
-  database: process.env.DB_NAME || "proyectotitulo",
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
   port: Number(process.env.DB_PORT || 3306),
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   // Opciones para evitar que AWS RDS cierre la conexión por inactividad
@@ -16,6 +16,12 @@ const dbConfig = {
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000
 };
+
+const variablesDbRequeridas = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];
+const variablesDbFaltantes = variablesDbRequeridas.filter(nombre => !process.env[nombre]);
+if (variablesDbFaltantes.length) {
+  throw new Error(`Faltan variables de base de datos: ${variablesDbFaltantes.join(', ')}`);
+}
 
 // Usar createPool para ambos (db con callbacks y pool con promesas)
 const db = mysql.createPool(dbConfig);
