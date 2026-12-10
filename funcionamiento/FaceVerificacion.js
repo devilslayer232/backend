@@ -45,6 +45,46 @@ async function enviarCorreoSmtp(mensaje) {
   throw ultimoError;
 }
 
+async function enviarCorreoBrevo({ para, asunto, html, texto }) {
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': process.env.BREVO_API_KEY,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      sender: { name: 'Sistema de Rutas', email: process.env.SMTP_FROM },
+      to: [{ email: para }],
+      subject: asunto,
+      htmlContent: html,
+      textContent: texto
+    })
+  });
+
+  if (!response.ok) {
+    const detalle = await response.text();
+    const error = new Error(`Brevo API respondió HTTP ${response.status}: ${detalle}`);
+    error.code = 'BREVO_API_ERROR';
+    error.status = response.status;
+    throw error;
+  }
+
+  return response.json();
+}
+
+async function enviarCorreoVerificacion(mensaje) {
+  if (process.env.BREVO_API_KEY) {
+    return enviarCorreoBrevo({
+      para: mensaje.to,
+      asunto: mensaje.subject,
+      html: mensaje.html,
+      texto: mensaje.text
+    });
+  }
+  return enviarCorreoSmtp(mensaje);
+}
+
 const generarCodigo = () => {
   const letras = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   let codigo = '';
@@ -170,9 +210,12 @@ router.post('/enviar-codigo', verificarToken, async (req, res) => {
       return res.status(400).json({ error: 'ID de cliente requerido' });
     }
 
-    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !process.env.SMTP_FROM) {
+    const usarBrevoApi = Boolean(process.env.BREVO_API_KEY);
+    if (!process.env.SMTP_FROM || (!usarBrevoApi && (!SMTP_HOST || !SMTP_USER || !SMTP_PASS))) {
       return res.status(503).json({
-        error: 'SMTP no configurado. Revisa SMTP_HOST, SMTP_USER, SMTP_PASS y SMTP_FROM en las variables de entorno.'
+        error: usarBrevoApi
+          ? 'Falta SMTP_FROM. Configura un remitente verificado en Brevo.'
+          : 'Configura BREVO_API_KEY o SMTP_HOST, SMTP_USER y SMTP_PASS, además de SMTP_FROM.'
       });
     }
 
@@ -190,7 +233,7 @@ router.post('/enviar-codigo', verificarToken, async (req, res) => {
       [clienteId, codigo, expiracion, clienteData.email]
     );
 
-    await enviarCorreoSmtp({
+    await enviarCorreoVerificacion({
       from: process.env.SMTP_FROM,
       to: clienteData.email,
       subject: 'Código de verificación de identidad',
@@ -211,6 +254,16 @@ router.post('/enviar-codigo', verificarToken, async (req, res) => {
       return res.status(503).json({
         error: 'Brevo rechazó la autenticación SMTP. Revisa que SMTP_USER sea el login SMTP y SMTP_PASS la clave SMTP de Brevo.'
       });
+    }
+
+    if (error?.code === 'BREVO_API_ERROR') {
+      console.error('Respuesta de Brevo API:', error.message);
+      const detalle = error.status === 401 || error.status === 403
+        ? 'Brevo rechazó la clave API. Revisa BREVO_API_KEY en Railway.'
+        : error.status === 400
+          ? 'Brevo rechazó los datos del correo. Revisa que SMTP_FROM sea un remitente verificado y que el email del cliente sea válido.'
+          : `Brevo API no pudo enviar el correo (HTTP ${error.status}).`;
+      return res.status(503).json({ error: detalle });
     }
 
     if (error?.code === 'EENVELOPE' || /sender|from address|not verified|rejected/i.test(error?.message || '')) {
