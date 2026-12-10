@@ -8,23 +8,27 @@ const dbConfig = {
   password: process.env.DB_PASSWORD || "leica666",
   database: process.env.DB_NAME || "proyectotitulo",
   port: Number(process.env.DB_PORT || 3306),
-  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+  // Opciones para evitar que AWS RDS cierre la conexión por inactividad
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000
 };
 
+// Usar createPool para ambos (db con callbacks y pool con promesas)
+const db = mysql.createPool(dbConfig);
+const pool = db.promise();
 
-
-// Crear conexión
-const db = mysql.createConnection(dbConfig);
-const pool = mysql.createPool(dbConfig).promise();
-
-// Conectar a la base de datos
-db.connect((err) => {
+// Probar conexión inicial e inicializar tablas automáticamente
+db.getConnection((err, connection) => {
   if (err) {
     console.error("Error de conexión a MySQL:", err);
   } else {
-    console.log("Conectado a MySQL!");
+    console.log("Conectado a MySQL mediante Pool!");
     console.log(`Base de datos: ${dbConfig.database}`);
-    // Inicializar tablas automáticamente
+    connection.release(); // Liberar la conexión de prueba al pool
     inicializarTablas();
   }
 });
